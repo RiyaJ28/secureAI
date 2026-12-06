@@ -139,3 +139,44 @@ def test_analyze_rate_limit_returns_429(monkeypatch):
     assert second.status_code == 200
     assert third.status_code == 429
     assert "Retry-After" in third.headers
+
+def test_analyze_rate_limit_is_scoped_to_client_ip(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main as main_module
+    from app.rate_limit import SlidingWindowRateLimiter
+
+    sample = SAMPLE_JOB_DESCRIPTIONS["normal_backend_role"]
+    mock_output = JobAnalysisResponse(
+        role_title="Backend Engineer",
+        seniority_level="mid",
+        summary="Builds and maintains Python and FastAPI services.",
+        key_skills=["Python", "FastAPI"],
+        risk_level=RiskLevel.LOW,
+        security_flags=[],
+        confidence_score=0.92,
+    )
+
+    limiter = SlidingWindowRateLimiter(max_requests=1, window_seconds=60)
+    monkeypatch.setattr(main_module, "rate_limiter", limiter)
+    monkeypatch.setattr(main_module, "analyze_job_description", lambda _: mock_output)
+
+    first_client = TestClient(app, client=("10.0.0.1", 12345))
+    second_client = TestClient(app, client=("10.0.0.2", 12345))
+
+    assert first_client.post("/analyze", json=sample.model_dump()).status_code == 200
+    assert first_client.post("/analyze", json=sample.model_dump()).status_code == 429
+    assert second_client.post("/analyze", json=sample.model_dump()).status_code == 200
+
+
+def test_frontend_development_origin_passes_cors_preflight():
+    response = client.options(
+        "/analyze",
+        headers={
+            "Origin": "http://127.0.0.1:5500",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://127.0.0.1:5500"
