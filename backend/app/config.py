@@ -1,9 +1,6 @@
-from collections import deque
 from dataclasses import dataclass
 import os
 from pathlib import Path
-from threading import Lock
-from time import monotonic
 
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_RATE_LIMIT_REQUESTS = 10
@@ -51,31 +48,6 @@ class Settings:
     rate_limit_window_seconds: int
 
 
-class SlidingWindowRateLimiter:
-    """Thread-safe sliding-window request limiter."""
-
-    def __init__(self, max_requests: int, window_seconds: int) -> None:
-        if max_requests < 1:
-            raise ValueError("max_requests must be at least 1.")
-        if window_seconds < 1:
-            raise ValueError("window_seconds must be at least 1.")
-        self.max_requests = max_requests
-        self.window_seconds = window_seconds
-        self._request_times: deque[float] = deque()
-        self._lock = Lock()
-
-    def is_allowed(self) -> bool:
-        now = monotonic()
-        cutoff = now - self.window_seconds
-        with self._lock:
-            while self._request_times and self._request_times[0] <= cutoff:
-                self._request_times.popleft()
-            if len(self._request_times) >= self.max_requests:
-                return False
-            self._request_times.append(now)
-            return True
-
-
 def get_settings() -> Settings:
     """Return current runtime settings from environment variables and .env."""
     _load_dotenv_if_present()
@@ -100,13 +72,4 @@ def get_settings() -> Settings:
             os.getenv("RATE_LIMIT_WINDOW_SECONDS"),
             DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
         ),
-    )
-
-
-def build_rate_limiter_from_env() -> SlidingWindowRateLimiter:
-    """Create a rate limiter from centralized application settings."""
-    settings = get_settings()
-    return SlidingWindowRateLimiter(
-        max_requests=settings.rate_limit_requests,
-        window_seconds=settings.rate_limit_window_seconds,
     )
