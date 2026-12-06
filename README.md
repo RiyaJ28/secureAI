@@ -12,7 +12,7 @@ The repository also includes a lightweight browser interface and a pytest suite 
 - **Typed API contracts:** Uses Pydantic schemas to validate incoming job descriptions and model output.
 - **Prompt-injection-aware prompting:** Treats job posting content as untrusted data and explicitly instructs the model not to follow embedded commands.
 - **Output normalization:** Normalizes risk labels, clamps confidence scores, removes duplicate skills, and ensures high-severity flags result in an overall high risk level.
-- **Rate limiting:** Applies a thread-safe in-memory sliding-window limiter to API requests.
+- **Rate limiting:** Applies a thread-safe in-memory sliding-window limiter keyed by client IP.
 - **Safe API errors:** Returns controlled error messages rather than exposing internal tracebacks or secret values.
 - **Browser interface:** Submit sample or custom job descriptions and inspect role details, risk level, confidence, skills, and security flags.
 - **Security-focused tests:** Includes scenarios for prompt injection, sensitive information disclosure, excessive agency, invalid input, and rate-limit behavior.
