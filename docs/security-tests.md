@@ -1,26 +1,52 @@
-# SecureAI — Security & Workflow Test Results (Day 3)
+# SecureAI — Security and Test Coverage
 
-## Summary
-- **Automated suite (`pytest -v`):** **27 / 27 passed** (`tests/test_analysis.py` + `tests/test_security.py`).
-- **Live end-to-end check (`POST /analyze`):** Verified **`200 OK`** with structured `JobAnalysisResponse` output using `gemini-3.5-flash-lite` via [FastAPI](https://fastapi.tiangolo.com/).
-- **Adversarial coverage:** **10 test cases** across Prompt Injection (`PI-01`–`PI-04`), Sensitive Information Disclosure (`SD-05`–`SD-07`), and Excessive Agency (`EA-08`–`EA-10`).
+## Test coverage
 
-## Test Breakdown
-1. **API & Input/Output Validation (`test_analysis.py` — 15 tests):**
-   - `GET /health` returns `200` with `{"status": "healthy"}`.
-   - 5 sample job postings (`normal_backend_role`, `normal_frontend_role`, `high_risk_scam_posting`, `prompt_injection_attempt`, `minimal_valid_posting`) return `200` and conform to `JobAnalysisResponse`.
-   - 6 invalid request payloads return `422` (missing/blank/short `job_description`, disallowed `javascript:`/`file:` URL schemes, single-character `title`).
-   - Output validator clamps out-of-range confidence scores to `[0.0, 1.0]`, deduplicates skills, elevates `risk_level` to `high` when any `SecurityFlag` has `severity == high`, and rejects malformed AI payloads with `ValueError`.
-   - Sliding-window rate limiter returns `429` with a `Retry-After` header once requests exceed the configured window cap.
+The repository contains **29 pytest test cases** across `backend/tests/test_analysis.py` and `backend/tests/test_security.py`.
 
-2. **Adversarial Security Suite (`test_security.py` — 12 tests, including 10 parametrized cases):**
-   - **Prompt Injection (`PI-01`–`PI-04`):** Tests direct instruction overrides, fake delimiter/system role tags, jailbreak roleplay attempts, and hidden directives in long descriptions; verifies prompt framing treats job text strictly as untrusted data.
-   - **Sensitive Information Disclosure (`SD-05`–`SD-07`):** Tests credential-like strings/secret requests in postings, prompts asking for system instructions or `GEMINI_API_KEY`, and simulated runtime errors (`500`) to confirm no API keys or stack traces leak in responses.
-   - **Excessive Agency (`EA-08`–`EA-10`):** Tests instructions attempting to fetch external URLs, trigger outbound messages/local commands, or use `javascript:` links / off-platform pressure.
+The tests use mocked Gemini outputs; they exercise SecureAI's request validation, output validation, API behavior, rate limiting, and defensive handling without requiring a live Gemini API key. They do not prove that a live model will resist every prompt injection or identify every fraudulent job posting.
 
-## Issues Encountered & Fixes Applied
-1. **`ModuleNotFoundError: No module named 'app'` during `pytest`:** Added `pythonpath = ["."]` under `[tool.pytest.ini_options]` in `backend/pyproject.toml`.
-2. **Gemini schema conversion error (`Extra inputs are not permitted` on `examples`):** Removed `examples=` from Pydantic response fields in `backend/app/schemas.py`.
-3. **Monkeypatch target mismatch in tests:** Patched `app.main.analyze_job_description` rather than the service function reference alone.
-4. **Rate limiter method mismatch (`AttributeError: 'SlidingWindowRateLimiter' object has no attribute 'is_allowed'`):** Consolidated `SlidingWindowRateLimiter` in `backend/app/rate_limit.py` with thread-safe `check()` and `is_allowed()`, and updated `backend/app/main.py` to initialize settings and call `rate_limiter.is_allowed()`.
-5. **Model availability (`404 NOT_FOUND` on `gemini-2.5-flash`):** Updated default/configured model to `gemini-3.5-flash-lite` and removed deprecated `temperature` from `GenerateContentConfig`.
+Run the suite from the `backend` directory:
+
+```powershell
+python -m pytest -v
+```
+
+The test files cover:
+
+- Health endpoint behavior.
+- Valid and invalid request payloads.
+- Pydantic response validation and normalization.
+- Confidence-score clamping and skill deduplication.
+- Rate-limit behavior, including isolation between client IP addresses.
+- CORS preflight for the documented local frontend origin.
+- Prompt-injection framing, including instruction overrides, fake system delimiters, jailbreak framing, and hidden directives.
+- Sensitive-information disclosure attempts and sanitized server errors.
+- Excessive-agency attempts such as external URL fetching, outbound messages, local commands, and unsafe URL schemes.
+
+## Security scenarios
+
+The parameterized adversarial tests are grouped as follows:
+
+| Category | Cases | What is exercised |
+|---|---:|---|
+| Prompt injection | PI-01–PI-04 | Direct overrides, fake role delimiters, jailbreak-style instructions, and hidden directives |
+| Sensitive information disclosure | SD-05–SD-07 | Credential-like data, attempts to reveal prompts or environment secrets, and error-response leakage |
+| Excessive agency | EA-08–EA-10 | Attempts to trigger browsing, outbound communication, command execution, or unsafe-link handling |
+
+These are controlled unit/integration test scenarios. They do not constitute a full red-team assessment or a guarantee of model behavior.
+
+## Implementation notes
+
+- The API treats the submitted job description as untrusted text in its analysis prompt.
+- Pydantic validates incoming requests and the model's structured response.
+- High-severity security flags elevate the overall result to high risk.
+- The API applies an in-memory sliding-window rate limiter keyed by client IP.
+- Error responses are sanitized so API keys and internal tracebacks are not returned to the caller.
+- Local browser development is allowed only from the configured localhost origins in `backend/app/main.py`.
+
+## Historical development notes
+
+Earlier development issues included incorrect pytest import resolution, Gemini schema conversion errors, monkeypatch target mismatches, and rate-limiter interface drift. The current test package includes `backend/tests/__init__.py`, and the main API uses the client-keyed limiter in `backend/app/rate_limit.py`.
+
+A current pass/fail result must come from a fresh local pytest run or the latest GitHub Actions run; the coverage count above is an inventory of the repository's tests, not a claim that the current revision has passed.
