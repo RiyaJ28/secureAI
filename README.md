@@ -144,9 +144,16 @@ The response is validated against `JobAnalysisResponse` and includes role inform
 
 ## Run the Frontend
 
-With the backend running, open `frontend/index.html` in your browser. The page sends requests to the local API at `http://127.0.0.1:8000`.
+Keep the backend running. Open a **second PowerShell terminal** from the project root:
 
-The interface includes sample job postings for a normal role, a suspicious posting, and a prompt-injection attempt.
+```powershell
+cd frontend
+python -m http.server 5500
+```
+
+Open http://127.0.0.1:5500 in your browser. The API allows this local development origin through CORS and the frontend sends requests to `http://127.0.0.1:8000`.
+
+The interface includes sample job postings for a normal role, a suspicious posting, and a prompt-injection attempt. For a deployed frontend, update the CORS allowlist in `backend/app/main.py` and the API base URL in `frontend/index.html` to match the deployment origins.
 
 ## Run the Tests
 
